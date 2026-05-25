@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>2026 GIS Cup — Antenna Placement Visualizer</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #ffffff;
+    --bg2:       #f5f5f3;
+    --bg3:       #eeede9;
+    --border:    rgba(0,0,0,0.12);
+    --border2:   rgba(0,0,0,0.22);
+    --text:      #1a1a18;
+    --text2:     #6b6b67;
+    --radius:    8px;
+    --radius-lg: 12px;
+    --info-bg:   #e6f1fb;
+    --info-text: #185fa5;
+    --info-bdr:  #378add;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg:        #1e1e1c;
+      --bg2:       #282825;
+      --bg3:       #313130;
+      --border:    rgba(255,255,255,0.10);
+      --border2:   rgba(255,255,255,0.20);
+      --text:      #e8e6df;
+      --text2:     #9b9990;
+      --info-bg:   #042c53;
+      --info-text: #85b7eb;
+      --info-bdr:  #378add;
+    }
+  }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg3);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 24px 16px;
+  }
+
+  h1 {
+    font-size: 20px;
+    font-weight: 500;
+    margin-bottom: 4px;
+  }
+
+  .subtitle {
+    font-size: 13px;
+    color: var(--text2);
+    margin-bottom: 20px;
+  }
+
+  .layout {
+    display: flex;
+    gap: 16px;
+    align-items: flex-start;
+    max-width: 780px;
+    margin: 0 auto;
+  }
+
+  .main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+  .sidebar { display: flex; flex-direction: column; gap: 10px; min-width: 170px; max-width: 190px; }
+
+  .panel {
+    background: var(--bg);
+    border: 0.5px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 12px 14px;
+  }
+
+  .panel-title {
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--text2);
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    margin-bottom: 10px;
+  }
+
+  canvas {
+    display: block;
+    width: 100%;
+    border: 0.5px solid var(--border);
+    border-radius: var(--radius);
+    cursor: crosshair;
+    background: var(--bg2);
+  }
+
+  .toolbar {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+
+  .divider { width: 1px; height: 20px; background: var(--border); }
+
+  button {
+    font-size: 13px;
+    padding: 6px 12px;
+    border: 0.5px solid var(--border2);
+    border-radius: var(--radius);
+    background: transparent;
+    color: var(--text);
+    cursor: pointer;
+    font-family: inherit;
+    transition: background .12s;
+  }
+  button:hover { background: var(--bg2); }
+  button.active {
+    background: var(--info-bg);
+    border-color: var(--info-bdr);
+    color: var(--info-text);
+  }
+
+  select {
+    font-size: 13px;
+    padding: 5px 8px;
+    border: 0.5px solid var(--border2);
+    border-radius: var(--radius);
+    background: var(--bg);
+    color: var(--text);
+    font-family: inherit;
+    cursor: pointer;
+  }
+
+  input[type=range] {
+    width: 100%;
+    accent-color: var(--info-bdr);
+  }
+
+  label { font-size: 13px; color: var(--text2); }
+
+  .row { display: flex; gap: 8px; align-items: center; }
+  .row.spread { justify-content: space-between; }
+
+  .param-val { font-size: 13px; font-weight: 500; }
+
+  .hint { font-size: 12px; color: var(--text2); margin-top: 6px; }
+
+  .metric {
+    background: var(--bg2);
+    border-radius: var(--radius);
+    padding: 8px 12px;
+    text-align: center;
+    margin-bottom: 6px;
+  }
+  .metric:last-child { margin-bottom: 0; }
+  .metric .val { font-size: 22px; font-weight: 500; }
+  .metric .lbl { font-size: 11px; color: var(--text2); margin-top: 1px; }
+
+  .leg { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text2); margin-bottom: 5px; }
+  .leg:last-child { margin-bottom: 0; }
+  .leg-swatch { width: 14px; height: 4px; border-radius: 2px; flex-shrink: 0; }
+  .leg-dot    { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+  .leg-box    { width: 12px; height: 12px; border-radius: 2px; flex-shrink: 0; }
+
+  .badge {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 20px;
+    font-weight: 500;
+    background: var(--bg2);
+    color: var(--text2);
+  }
+
+  @media (max-width: 600px) {
+    .layout { flex-direction: column; }
+    .sidebar { min-width: 0; max-width: 100%; flex-direction: row; flex-wrap: wrap; }
+    .sidebar .panel { flex: 1; min-width: 140px; }
+  }
+</style>
+</head>
+<body>
+
+<div style="max-width:780px;margin:0 auto">
+  <h1>2026 GIS Cup — Antenna Placement Visualizer</h1>
+  <p class="subtitle">ACM SIGSPATIAL 2026 · Place antennas on building edges to maximize covered buildings</p>
+</div>
+
+<div class="layout">
+  <div class="main">
+
+    <!-- Toolbar -->
+    <div class="panel">
+      <div class="row" style="gap:10px;margin-bottom:10px">
+        <span style="font-size:14px;font-weight:500">Scene</span>
+        <span class="badge" id="mode-badge">place mode</span>
+      </div>
+      <div class="toolbar">
+        <select id="scene-sel">
+          <option value="sample">Sample (mixed polygons)</option>
+          <option value="urban">Urban block</option>
+          <option value="irregular">Irregular shapes</option>
+          <option value="dense">Dense cluster</option>
+        </select>
+        <button id="btn-regen">↺ Regenerate</button>
+        <div class="divider"></div>
+        <button id="btn-place" class="active">📡 Place</button>
+        <button id="btn-erase">✕ Erase</button>
+        <button id="btn-auto">✦ Auto-place</button>
+        <button id="btn-clear">Clear</button>
+      </div>
+    </div>
+
+    <!-- Canvas -->
+    <div>
+      <canvas id="cvs" width="560" height="560"></canvas>
+      <p class="hint">Click near a building edge to snap an antenna onto it. Hover to preview line-of-sight coverage.</p>
+    </div>
+
+  </div>
+
+  <div class="sidebar">
+
+    <!-- Parameters -->
+    <div class="panel">
+      <div class="panel-title">Parameters</div>
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div>
+          <div class="row spread" style="margin-bottom:4px">
+            <label>Threshold τ</label>
+            <span class="param-val" id="tau-val">0.50</span>
+          </div>
+          <input type="range" id="tau" min="0.1" max="1" step="0.05" value="0.5">
+          <div class="hint">Min perimeter fraction visible</div>
+        </div>
+        <div>
+          <div class="row spread" style="margin-bottom:4px">
+            <label>Budget k</label>
+            <span class="param-val" id="k-val">6</span>
+          </div>
+          <input type="range" id="kslider" min="1" max="20" step="1" value="6">
+          <div class="hint">Max antennas (auto-place)</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Score -->
+    <div class="panel">
+      <div class="panel-title">Score</div>
+      <div class="metric"><div class="val" id="s-served">0</div><div class="lbl">buildings served</div></div>
+      <div class="metric"><div class="val" id="s-total">0</div><div class="lbl">total buildings</div></div>
+      <div class="metric"><div class="val" id="s-ants">0</div><div class="lbl">antennas placed</div></div>
+      <div class="metric"><div class="val" id="s-pct">0%</div><div class="lbl">service rate</div></div>
+    </div>
+
+    <!-- Legend -->
+    <div class="panel">
+      <div class="panel-title">Legend</div>
+      <div class="leg"><div class="leg-box" style="background:#4A90D9;opacity:.6"></div>building</div>
+      <div class="leg"><div class="leg-swatch" style="background:#2ecc71;height:3px"></div>visible edge</div>
+      <div class="leg"><div class="leg-swatch" style="background:#e74c3c;height:3px"></div>shadowed edge</div>
+      <div class="leg"><div class="leg-dot" style="background:#F5A623"></div>antenna</div>
+      <div class="leg"><div class="leg-box" style="background:rgba(39,174,96,0.25)"></div>served ✓</div>
+      <div class="leg"><div class="leg-box" style="background:rgba(231,76,60,0.15)"></div>not served</div>
+    </div>
+
+    <!-- About -->
+    <div class="panel">
+      <div class="panel-title">Problem</div>
+      <p style="font-size:12px;color:var(--text2);line-height:1.6">
+        Given building footprints and k antenna slots, place antennas on building edges to maximize the number of buildings whose perimeter is ≥ τ visible. Per the spec, tangent rays are not blocked.
+      </p>
+    </div>
+
+  </div>
+</div>
+
+<script>
+const cvs = document.getElementById('cvs');
+const ctx  = cvs.getContext('2d');
+const W = 560, H = 560;
+cvs.width = W; cvs.height = H;
+
+let buildings = [];
+let antennas  = [];
+let mode      = 'place';
+let hoverPt   = null;
+let tau       = 0.5;
+let kMax      = 6;
+
+// ── Geometry ──────────────────────────────────────────────────────────────────
+
+// Shift point 1px outward from its polygon (away from centroid).
+// This ensures the LOS ray starts just outside the building surface.
+function nudgeOutward(px, py, pts) {
+  let cx = 0, cy = 0;
+  for (const p of pts) { cx += p.x; cy += p.y; }
+  cx /= pts.length; cy /= pts.length;
+  const dx = px - cx, dy = py - cy;
+  const len = Math.hypot(dx, dy) || 1;
+  return { x: px + dx / len, y: py + dy / len };
+}
+
+// Proper (transversal) crossing of segment PQ with segment AB.
+// Tangent / endpoint contact returns false — matches problem spec.
+function properCross(px,py,qx,qy, ax,ay,bx,by) {
+  function side(ox,oy,ux,uy,tx,ty){ return (ux-ox)*(ty-oy)-(uy-oy)*(tx-ox); }
+  const d1=side(ax,ay,bx,by,px,py), d2=side(ax,ay,bx,by,qx,qy);
+  const d3=side(px,py,qx,qy,ax,ay), d4=side(px,py,qx,qy,bx,by);
+  return (d1>0&&d2<0||d1<0&&d2>0) && (d3>0&&d4<0||d3<0&&d4>0);
+}
+
+// Point strictly inside polygon (ray-cast).
+function inPoly(px,py,pts) {
+  let inside=false;
+  const n=pts.length;
+  for(let i=0,j=n-1;i<n;j=i++){
+    const xi=pts[i].x,yi=pts[i].y,xj=pts[j].x,yj=pts[j].y;
+    if((yi>py)!==(yj>py) && px<(xj-xi)*(py-yi)/(yj-yi)+xi) inside=!inside;
+  }
+  return inside;
+}
+
+// Is perimeter point P (on building pb) visible from antenna A (on building ab)?
+// Both points are nudged 1px outward before the test so the ray starts in open space.
+// We rely solely on properCross edge tests — no midpoint heuristic, which caused
+// false positives for rays grazing corners of distant buildings.
+function isVisible(px,py,pb, ax,ay,ab) {
+  const sp = pb ? nudgeOutward(px,py,pb.pts) : {x:px,y:py};
+  const sa = ab ? nudgeOutward(ax,ay,ab.pts) : {x:ax,y:ay};
+
+  // A ray is blocked only if it properly crosses an even number of edges of the
+  // same building (enters and exits). We count crossings per building.
+  for (const b of buildings) {
+    let crossings = 0;
+    const n = b.pts.length;
+    for (let i=0,j=n-1; i<n; j=i++) {
+      if (properCross(sp.x,sp.y,sa.x,sa.y,
+                      b.pts[j].x,b.pts[j].y,b.pts[i].x,b.pts[i].y))
+        crossings++;
+    }
+    // Odd crossings = ray starts outside and ends inside (or passes through).
+    // Even crossings ≥ 2 = ray enters and exits = blocked.
+    // We block on any crossing ≥ 1 since both endpoints are nudged outside;
+    // any proper crossing means the ray goes through the building interior.
+    if (crossings > 0) return false;
+  }
+  return true;
+}
+
+// ── Coverage ──────────────────────────────────────────────────────────────────
+
+// Sample N evenly-spaced points along building perimeter.
+function samplePerimeter(b, N) {
+  const pts=b.pts, n=pts.length;
+  const segs=[]; let total=0;
+  for(let i=0,j=n-1;i<n;j=i++){
+    const len=Math.hypot(pts[i].x-pts[j].x,pts[i].y-pts[j].y);
+    segs.push({ax:pts[j].x,ay:pts[j].y,bx:pts[i].x,by:pts[i].y,len});
+    total+=len;
+  }
+  const out=[];
+  for(let k=0;k<N;k++){
+    let d=(k+0.5)/N*total;
+    for(const s of segs){
+      if(d<=s.len+1e-9){
+        const t=Math.min(d/s.len,1);
+        out.push({x:s.ax+(s.bx-s.ax)*t, y:s.ay+(s.by-s.ay)*t});
+        break;
+      }
+      d-=s.len;
+    }
+  }
+  return out;
+}
+
+// Fraction of building b's perimeter visible from antennas array.
+function coverage(b, ants) {
+  if (!ants.length) return 0;
+  const samples = samplePerimeter(b, 60);
+  let vis = 0;
+  for (const p of samples) {
+    for (const a of ants) {
+      if (isVisible(p.x,p.y,b, a.x,a.y,a.bldg)) { vis++; break; }
+    }
+  }
+  return vis / samples.length;
+}
+
+function computeAll(ants) {
+  return buildings.map(b => ({ b, cov: coverage(b, ants) }));
+}
+
+// Axis-aligned bounding box of polygon.
+function aabb(pts) {
+  const xs=pts.map(p=>p.x), ys=pts.map(p=>p.y);
+  const x=Math.min(...xs), y=Math.min(...ys);
+  return {x, y, w:Math.max(...xs)-x, h:Math.max(...ys)-y};
+}
+
+// Find which building a point lies on (within 2.5 px tolerance).
+function bldgForPt(x, y) {
+  for (const b of buildings) {
+    const n=b.pts.length;
+    for(let i=0,j=n-1;i<n;j=i++){
+      const ax=b.pts[j].x,ay=b.pts[j].y,bx=b.pts[i].x,by=b.pts[i].y;
+      const dx=bx-ax,dy=by-ay,len2=dx*dx+dy*dy;
+      if(len2<1e-9) continue;
+      const t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/len2));
+      if(Math.hypot(x-(ax+t*dx),y-(ay+t*dy))<2.5) return b;
+    }
+  }
+  return null;
+}
+
+// Snap mouse position to nearest polygon edge point.
+function snapToEdge(mx, my) {
+  let best=null, bestD=16;
+  for (const b of buildings) {
+    const n=b.pts.length;
+    for(let i=0,j=n-1;i<n;j=i++){
+      const ax=b.pts[j].x,ay=b.pts[j].y,bx=b.pts[i].x,by=b.pts[i].y;
+      const dx=bx-ax,dy=by-ay,len2=dx*dx+dy*dy;
+      if(len2<1e-9) continue;
+      const t=Math.max(0,Math.min(1,((mx-ax)*dx+(my-ay)*dy)/len2));
+      const nx=ax+t*dx, ny=ay+t*dy;
+      const d=Math.hypot(mx-nx,my-ny);
+      if(d<bestD){bestD=d;best={x:nx,y:ny};}
+    }
+  }
+  return best;
+}
+
+// ── Polygon helpers ────────────────────────────────────────────────────────────
+function R(x,y,w,h){ return [{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}]; }
+function L(x,y,w,h,cx,cy){ return [{x,y},{x:x+w-cx,y},{x:x+w-cx,y:y+cy},{x:x+w,y:y+cy},{x:x+w,y:y+h},{x,y:y+h}]; }
+function T(x,y,w,h,sw,sh){
+  const s=(w-sw)/2;
+  return [{x,y},{x:x+w,y},{x:x+w,y:y+h-sh},{x:x+s+sw,y:y+h-sh},{x:x+s+sw,y:y+h},{x:x+s,y:y+h},{x:x+s,y:y+h-sh},{x,y:y+h-sh}];
+}
+function HEX(cx,cy,r){
+  const p=[];
+  for(let i=0;i<6;i++){const a=i*Math.PI/3-Math.PI/6; p.push({x:cx+r*Math.cos(a),y:cy+r*Math.sin(a)});}
+  return p;
+}
+function CHEV(x,y,w,h){
+  const m=w/2;
+  return [{x,y},{x:x+m,y:y+h*.35},{x:x+w,y},{x:x+w,y:y+h},{x:x+m,y:y+h*.65},{x,y:y+h}];
+}
+
+// ── Scene generators ───────────────────────────────────────────────────────────
+function genScene(type) {
+  antennas = [];
+  const defs = {
+    sample:    [R(50,60,90,80),L(210,48,100,88,33,38),R(365,63,83,72),T(58,228,95,83,33,33),R(228,215,110,88),CHEV(385,220,88,78),HEX(115,418,46),R(252,408,100,83),L(408,396,93,88,30,35)],
+    urban:     [R(35,35,78,100),R(135,35,100,66),R(260,35,78,66),R(362,35,123,90),R(35,180,112,78),L(182,180,100,90,33,33),R(314,180,90,78),R(438,180,78,78),R(35,335,90,90),R(157,335,123,78),T(315,335,100,90,36,32),R(450,335,78,100),R(68,448,100,66),R(258,448,112,66),R(428,448,78,66)],
+    irregular: [CHEV(45,45,110,90),HEX(258,100,60),L(372,45,110,100,38,44),T(45,248,100,90,33,33),HEX(225,293,55),CHEV(338,248,100,83),L(58,415,93,90,30,38),HEX(248,438,50),T(360,405,110,90,38,33),CHEV(45,158,90,66),R(394,192,90,78)],
+  };
+  if (type in defs) {
+    buildings = defs[type].map(pts => ({pts}));
+  } else {
+    // Dense random
+    buildings = [];
+    const fns = [
+      (x,y) => R(x,y,45+Math.floor(Math.random()*35),38+Math.floor(Math.random()*28)),
+      (x,y) => L(x,y,58,58,20,24),
+      (x,y) => HEX(x+26,y+26,24+Math.floor(Math.random()*14)),
+    ];
+    let tries=0;
+    while(buildings.length<12 && tries<400){
+      tries++;
+      const fn=fns[Math.floor(Math.random()*fns.length)];
+      const x=20+Math.floor(Math.random()*420), y=20+Math.floor(Math.random()*420);
+      const pts=fn(x,y); const bb=aabb(pts);
+      let ok=true;
+      for(const ob of buildings){
+        const ob2=aabb(ob.pts);
+        if(bb.x<ob2.x+ob2.w+12&&bb.x+bb.w>ob2.x-12&&bb.y<ob2.y+ob2.h+12&&bb.y+bb.h>ob2.y-12){ok=false;break;}
+      }
+      if(ok) buildings.push({pts});
+    }
+  }
+  updateUI();
+}
+
+// ── Greedy auto-place ──────────────────────────────────────────────────────────
+function autoPlace() {
+  antennas = [];
+  const cands = [];
+  for (const b of buildings) {
+    const n=b.pts.length;
+    for(let i=0,j=n-1;i<n;j=i++){
+      for(const t of [0.1,0.25,0.5,0.75,0.9]){
+        cands.push({
+          x: b.pts[j].x+(b.pts[i].x-b.pts[j].x)*t,
+          y: b.pts[j].y+(b.pts[i].y-b.pts[j].y)*t,
+          bldg: b
+        });
+      }
+    }
+  }
+  for(let k=0;k<kMax;k++){
+    let bestScore=-1, bestC=null;
+    for(const c of cands){
+      const score=computeAll([...antennas,c]).filter(({cov})=>cov>=tau).length;
+      if(score>bestScore){bestScore=score;bestC=c;}
+    }
+    if(!bestC) break;
+    antennas.push(bestC);
+    if(computeAll(antennas).filter(({cov})=>cov>=tau).length===buildings.length) break;
+  }
+  updateUI();
+}
+
+// ── Drawing ────────────────────────────────────────────────────────────────────
+function drawPoly(pts){
+  ctx.beginPath(); ctx.moveTo(pts[0].x,pts[0].y);
+  for(let i=1;i<pts.length;i++) ctx.lineTo(pts[i].x,pts[i].y);
+  ctx.closePath();
+}
+
+function draw() {
+  ctx.clearRect(0,0,W,H);
+  const tryAnts = (hoverPt && mode==='place')
+    ? [...antennas, {...hoverPt, bldg:bldgForPt(hoverPt.x,hoverPt.y)}]
+    : antennas;
+  const covs = computeAll(tryAnts);
+
+  // 1. Building fills
+  for(const {b,cov} of covs){
+    ctx.save();
+    ctx.fillStyle = tryAnts.length
+      ? (cov>=tau ? 'rgba(39,174,96,0.15)' : 'rgba(231,76,60,0.10)')
+      : 'rgba(74,144,217,0.10)';
+    drawPoly(b.pts); ctx.fill();
+    ctx.restore();
+  }
+
+  // 2. Per-edge visibility coloring
+  if (tryAnts.length) {
+    for(const {b} of covs){
+      const n=b.pts.length;
+      for(let i=0,j=n-1;i<n;j=i++){
+        const ax=b.pts[j].x,ay=b.pts[j].y,bx=b.pts[i].x,by=b.pts[i].y;
+        const STEPS=20;
+        for(let s=0;s<STEPS;s++){
+          const t0=s/STEPS, t1=(s+1)/STEPS, tm=(t0+t1)/2;
+          const mx=ax+(bx-ax)*tm, my=ay+(by-ay)*tm;
+          let vis=false;
+          for(const a of tryAnts){
+            if(isVisible(mx,my,b, a.x,a.y,a.bldg)){vis=true;break;}
+          }
+          ctx.save();
+          ctx.strokeStyle = vis ? '#2ecc71' : '#e74c3c';
+          ctx.lineWidth   = vis ? 2.5 : 1.5;
+          ctx.globalAlpha = vis ? 0.9 : 0.4;
+          ctx.beginPath();
+          ctx.moveTo(ax+(bx-ax)*t0, ay+(by-ay)*t0);
+          ctx.lineTo(ax+(bx-ax)*t1, ay+(by-ay)*t1);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+    }
+  }
+
+  // 3. Building outlines + coverage bars
+  for(const {b,cov} of covs){
+    ctx.save(); ctx.strokeStyle='#4A90D9'; ctx.lineWidth=1.0; ctx.globalAlpha=0.55;
+    drawPoly(b.pts); ctx.stroke(); ctx.restore();
+
+    if(tryAnts.length){
+      const bb=aabb(b.pts);
+      ctx.save(); ctx.globalAlpha=0.2; ctx.fillStyle='#888';
+      ctx.fillRect(bb.x, bb.y+bb.h+3, bb.w, 3);
+      ctx.globalAlpha=0.85; ctx.fillStyle=cov>=tau?'#27AE60':'#E74C3C';
+      ctx.fillRect(bb.x, bb.y+bb.h+3, bb.w*Math.min(cov,1), 3);
+      ctx.restore();
+      ctx.save(); ctx.fillStyle=cov>=tau?'#27AE60':'#E74C3C';
+      ctx.beginPath(); ctx.arc(bb.x+bb.w-5, bb.y+5, 4, 0, Math.PI*2); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // 4. LOS preview rays from hover
+  if(hoverPt && mode==='place'){
+    const hb=bldgForPt(hoverPt.x,hoverPt.y);
+    ctx.save(); ctx.strokeStyle='rgba(245,166,35,0.18)'; ctx.lineWidth=0.8; ctx.setLineDash([3,4]);
+    for(const b of buildings){
+      const bb=aabb(b.pts);
+      if(isVisible(hoverPt.x,hoverPt.y,hb, bb.x+bb.w/2,bb.y+bb.h/2,null)){
+        ctx.beginPath(); ctx.moveTo(hoverPt.x,hoverPt.y); ctx.lineTo(bb.x+bb.w/2,bb.y+bb.h/2); ctx.stroke();
+      }
+    }
+    ctx.setLineDash([]); ctx.restore();
+  }
+
+  // 5. Placed antennas
+  for(const a of antennas){
+    ctx.save(); ctx.fillStyle='#F5A623'; ctx.strokeStyle='#fff'; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.arc(a.x,a.y,7,0,Math.PI*2); ctx.fill(); ctx.stroke(); ctx.restore();
+  }
+
+  // 6. Hover preview antenna
+  if(hoverPt && mode==='place'){
+    ctx.save(); ctx.fillStyle='rgba(245,166,35,0.5)'; ctx.strokeStyle='#F5A623'; ctx.lineWidth=1.5;
+    ctx.beginPath(); ctx.arc(hoverPt.x,hoverPt.y,7,0,Math.PI*2); ctx.fill(); ctx.stroke(); ctx.restore();
+  }
+
+  // 7. Erase highlight
+  if(mode==='erase' && hoverPt){
+    let best=null, bestD=22;
+    for(const a of antennas){ const d=Math.hypot(a.x-hoverPt.x,a.y-hoverPt.y); if(d<bestD){bestD=d;best=a;} }
+    if(best){
+      ctx.save(); ctx.strokeStyle='#e74c3c'; ctx.lineWidth=2.5;
+      ctx.beginPath(); ctx.arc(best.x,best.y,10,0,Math.PI*2); ctx.stroke(); ctx.restore();
+    }
+  }
+}
+
+function updateUI(){
+  const covs=computeAll(antennas);
+  const served=covs.filter(({cov})=>cov>=tau).length;
+  document.getElementById('s-served').textContent=served;
+  document.getElementById('s-total').textContent=buildings.length;
+  document.getElementById('s-ants').textContent=antennas.length;
+  document.getElementById('s-pct').textContent=buildings.length?Math.round(served/buildings.length*100)+'%':'0%';
+  draw();
+}
+
+// ── Events ─────────────────────────────────────────────────────────────────────
+function getPos(e){
+  const r=cvs.getBoundingClientRect();
+  return {
+    x: ((e.touches?e.touches[0].clientX:e.clientX)-r.left)*W/r.width,
+    y: ((e.touches?e.touches[0].clientY:e.clientY)-r.top)*H/r.height
+  };
+}
+
+cvs.addEventListener('mousemove', e => {
+  const {x,y}=getPos(e);
+  hoverPt = mode==='place' ? (snapToEdge(x,y)||null) : {x,y};
+  draw();
+});
+cvs.addEventListener('mouseleave', () => { hoverPt=null; draw(); });
+cvs.addEventListener('click', e => {
+  const {x,y}=getPos(e);
+  if(mode==='place'){
+    const pt=snapToEdge(x,y);
+    if(pt){ antennas.push({...pt, bldg:bldgForPt(pt.x,pt.y)}); updateUI(); }
+  } else {
+    let bi=-1, bd=22;
+    for(let i=0;i<antennas.length;i++){
+      const d=Math.hypot(antennas[i].x-x,antennas[i].y-y);
+      if(d<bd){bd=d;bi=i;}
+    }
+    if(bi>=0){ antennas.splice(bi,1); updateUI(); }
+  }
+});
+
+document.getElementById('btn-place').addEventListener('click', () => {
+  mode='place';
+  document.getElementById('btn-place').classList.add('active');
+  document.getElementById('btn-erase').classList.remove('active');
+  document.getElementById('mode-badge').textContent='place mode';
+});
+document.getElementById('btn-erase').addEventListener('click', () => {
+  mode='erase';
+  document.getElementById('btn-erase').classList.add('active');
+  document.getElementById('btn-place').classList.remove('active');
+  document.getElementById('mode-badge').textContent='erase mode';
+});
+document.getElementById('btn-auto').addEventListener('click', autoPlace);
+document.getElementById('btn-clear').addEventListener('click', () => { antennas=[]; updateUI(); });
+document.getElementById('btn-regen').addEventListener('click', () => genScene(document.getElementById('scene-sel').value));
+document.getElementById('scene-sel').addEventListener('change', e => genScene(e.target.value));
+document.getElementById('tau').addEventListener('input', e => {
+  tau=parseFloat(e.target.value);
+  document.getElementById('tau-val').textContent=tau.toFixed(2);
+  updateUI();
+});
+document.getElementById('kslider').addEventListener('input', e => {
+  kMax=parseInt(e.target.value);
+  document.getElementById('k-val').textContent=kMax;
+});
+
+// Init
+genScene('sample');
+</script>
+</body>
+</html>
